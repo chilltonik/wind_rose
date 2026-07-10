@@ -4,11 +4,6 @@
 # or operating system, you probably want to add a global ignore instead:
 #   git config --global core.excludesfile ~/.gitignore_global
 
-# data
-/data
-/images
-/config
-
 # python caches
 /**/__pycache__
 /**/.mypy_cache
@@ -73,3 +68,11 @@ poetry.lock
 
 # Claude
 CLAUDE.md
+
+# weeks
+weeks/data.py
+
+# data
+/data
+/images
+/config
