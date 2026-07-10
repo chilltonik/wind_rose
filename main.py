@@ -54,12 +54,15 @@ def main() -> None:
     os.makedirs(config.output_dir, exist_ok=True)
 
     figures: dict[str, Figure | None] = {
-        "current_month.png": tracker.plot_current_month("April"),
+        "current_month.png": tracker.plot_current_month("July"),
         "month_comparison.png": tracker.plot_month_comparison([
             "January",
             "February",
             "March",
             "April",
+            "May",
+            "June",
+            "July"
         ]),
         "yearly_summary.png": tracker.plot_yearly_summary(),
     }

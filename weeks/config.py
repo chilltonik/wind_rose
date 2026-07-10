@@ -1,4 +1,4 @@
-from themes import DARK, LIGHT, Theme
+from weeks.themes import DARK, LIGHT, Theme
 
 YEARS = 100
 WEEKS_PER_ROW = 52
