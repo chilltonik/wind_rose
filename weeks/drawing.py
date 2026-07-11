@@ -1,9 +1,9 @@
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
-from helpers import hex_to_rgb, lerp
-from themes import Theme
 
-from config import WEEKS_PER_ROW, YEARS
+from weeks.config import WEEKS_PER_ROW, YEARS
+from weeks.helpers import hex_to_rgb, lerp
+from weeks.themes import Theme
 
 
 def draw_grid(

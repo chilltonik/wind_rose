@@ -1,11 +1,8 @@
 import json
 import logging
-from logging import Logger
 from pathlib import Path
 
 from pydantic import BaseModel, Field
-
-logger: Logger = logging.getLogger(__name__)
 
 
 class FontSizes(BaseModel):
@@ -70,7 +67,7 @@ def load_chart_config(
         with open(path, "r", encoding="utf-8") as f:
             raw: dict[str, object] = json.load(f)
         config = ChartConfig.model_validate(raw)
-        logger.info("Chart config loaded from %s", config_path)
+        logging.info("Chart config loaded from %s", config_path)
         return config
-    logger.warning("Config not found at %s, using defaults", config_path)
+    logging.warning("Config not found at %s, using defaults", config_path)
     return ChartConfig()

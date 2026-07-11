@@ -9,6 +9,7 @@ et_xmlfile==2.0.0
 filelock==3.20.3
 flake8==7.1.2
 fonttools==4.61.1
+greenlet==3.5.3
 identify==2.6.16
 isort==6.0.1
 kiwisolver==1.4.9
@@ -32,6 +33,7 @@ pyparsing==3.3.2
 python-dateutil==2.9.0.post0
 PyYAML==6.0.3
 six==1.17.0
+SQLAlchemy==2.0.51
 typing-inspection==0.4.2
 typing_extensions==4.15.0
 virtualenv==20.36.1

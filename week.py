@@ -1,11 +1,11 @@
 import logging
 
 import matplotlib.pyplot as plt
-from drawing import draw_grid, draw_header, draw_labels
-from helpers import parse_arguments, weeks_between
 
-from config import THEMES, WEEKS_PER_ROW, YEARS, pct_format
-from data import target
+from weeks.config import THEMES, WEEKS_PER_ROW, YEARS, pct_format
+from weeks.data import target
+from weeks.drawing import draw_grid, draw_header, draw_labels
+from weeks.helpers import parse_arguments, weeks_between
 
 
 def main() -> None:
@@ -73,9 +73,9 @@ def main() -> None:
 
 
 # Usage examples:
-# python3 weeks/main.py -w 1211 -t light
-# python3 weeks/main.py --week 1211 --theme dark --output my_weeks.png
-# python3 weeks/main.py --help
-# python3 weeks/main.py -t light |& tee logs/weeks.log
+# python3 weeks.py -w 1211 -t light
+# python3 weeks.py --week 1211 --theme dark --output my_weeks.png
+# python3 weeks.py --help
+# python3 weeks.py -t light |& tee logs/weeks.log
 if __name__ == "__main__":
     main()
