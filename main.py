@@ -4,10 +4,12 @@ import os
 from matplotlib.figure import Figure
 
 from wind_rose import (
+    REPOSITORIES,
     ChartConfig,
     LifeBalanceTracker,
+    get_engine,
+    init_db,
     load_chart_config,
-    setup_logging,
 )
 
 CONFIGS: dict[str, str] = {
@@ -16,21 +18,22 @@ CONFIGS: dict[str, str] = {
 }
 
 
-def select_config() -> str:
+def select_config() -> tuple[str, str]:
     names = list(CONFIGS)
     print("Select config:")
     for i, name in enumerate(names, 1):
         print(f"  {i}. {name}")
     choice = input("Enter name or number: ").strip()
     if choice in CONFIGS:
-        return CONFIGS[choice]
+        return choice, CONFIGS[choice]
     try:
-        return CONFIGS[names[int(choice) - 1]]
+        name = names[int(choice) - 1]
+        return name, CONFIGS[name]
     except (ValueError, IndexError):
         raise SystemExit(f"Invalid choice: {choice!r}")
 
 
-def parse_config_path() -> str:
+def parse_config_path() -> tuple[str, str]:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "config",
@@ -39,33 +42,40 @@ def parse_config_path() -> str:
         help="Config name: " + " | ".join(CONFIGS),
     )
     args = parser.parse_args()
-    return CONFIGS[args.config] if args.config else select_config()
+    if args.config:
+        return args.config, CONFIGS[args.config]
+    return select_config()
 
 
 def main() -> None:
-    setup_logging()
-    config_path = parse_config_path()
+    config_name, config_path = parse_config_path()
     config: ChartConfig = load_chart_config(config_path)
 
+    engine = get_engine()
+    init_db(engine)
+    repository = REPOSITORIES[config_name](engine)
+
     tracker: LifeBalanceTracker = LifeBalanceTracker(
-        data_path=config.data_path, year=config.year, config=config
+        year=config.year, repository=repository, config=config
     )
 
     os.makedirs(config.output_dir, exist_ok=True)
 
+    available_months = tracker.get_available_months()
+    current_month = available_months[-1] if available_months else None
+
     figures: dict[str, Figure | None] = {
-        "current_month.png": tracker.plot_current_month("July"),
-        "month_comparison.png": tracker.plot_month_comparison([
-            "January",
-            "February",
-            "March",
-            "April",
-            "May",
-            "June",
-            "July"
-        ]),
+        "current_month.png": (
+            tracker.plot_current_month(current_month)
+            if current_month
+            else None
+        ),
+        "month_comparison.png": tracker.plot_month_comparison(
+            available_months
+        ),
         "yearly_summary.png": tracker.plot_yearly_summary(),
     }
+
     for filename, fig in figures.items():
         if fig:
             fig.savefig(
@@ -73,6 +83,8 @@ def main() -> None:
                 dpi=150,
                 bbox_inches="tight",
             )
+
+    tracker.close()
 
 
 # python3 main.py |& tee logs/main.log

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -24,11 +24,7 @@ class ChartConfig:
 
     diagram_name: str = "Progress"
     measure: int = 10
-    font_sizes: FontSizes | None = None
-
-    def __post_init__(self) -> None:
-        if self.font_sizes is None:
-            self.font_sizes = FontSizes()
+    font_sizes: FontSizes = field(default_factory=FontSizes)
 
 
 class Plotter:
@@ -66,7 +62,8 @@ class Plotter:
         first_month: str = months_to_compare[0]
         categories: list[str] = list(months_data[first_month].keys())
 
-        bar_width: float = 0.15
+        group_width: float = 0.8
+        bar_width: float = group_width / len(months_to_compare)
         x = np.arange(len(categories))
 
         for idx, month in enumerate(months_to_compare):
@@ -88,9 +85,10 @@ class Plotter:
 
             for bar, value in zip(bars, values):
                 height = bar.get_height()
+                stagger = 0.1 if idx % 2 == 0 else 0.5
                 ax.text(
                     bar.get_x() + bar.get_width() / 2.0,
-                    height + 0.1,
+                    height + stagger,
                     f"{value}",
                     ha="center",
                     va="bottom",
@@ -110,7 +108,7 @@ class Plotter:
         ax.set_xticklabels(
             categories, rotation=45, ha="right", fontsize=fs.tick_label
         )
-        ax.set_ylim(0, measure + 1)
+        ax.set_ylim(0, measure + 1.5)
         ax.axhline(
             y=measure, color="red", linestyle="--", alpha=0.3, label="Target"
         )
@@ -121,7 +119,10 @@ class Plotter:
         return fig
 
     def plot_radar(
-        self, month_name: str, categories: dict[str, int], year: int | None = None
+        self,
+        month_name: str,
+        categories: dict[str, int],
+        year: int | None = None,
     ) -> Figure:
         """
         Build a radar (polar) chart for a single month.

@@ -13,7 +13,9 @@ def lerp(
     return tuple(c1[i] + (c2[i] - c1[i]) * t for i in range(3))  # type: ignore[return-value]
 
 
-def weeks_between(target_date: str | date, current_date: int | None = None) -> int:
+def weeks_between(
+    target_date: str | date, current_date: date | None = None
+) -> int:
 
     if current_date is None:
         current_date = date.today()
@@ -27,7 +29,7 @@ def weeks_between(target_date: str | date, current_date: int | None = None) -> i
     return weeks
 
 
-def parse_arguments() -> argparse.ArgumentParser:
+def parse_arguments() -> argparse.Namespace:
     """Parse command line arguments with flags."""
     parser = argparse.ArgumentParser(
         description="Life weeks visualization - renders a 100×52 grid (years × weeks)",
