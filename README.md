@@ -36,8 +36,9 @@ Access goes through a Repository per table, both built on a shared `BaseReposito
 `data/year_goals.json` and `data/life_directions.json` are the working files for entering ratings — edit them (add a new month, or correct an existing one), then sync them into the database:
 
 ```bash
-python3 -m wind_rose.scripts.sync                 # sync both datasets
-python3 -m wind_rose.scripts.sync life_directions  # sync just one dataset
+make sync             # sync both datasets (sync_year + sync_life)
+make sync_life        # sync just life_directions
+make sync_year        # sync just year_goals
 ```
 
 Each sync run inserts the JSON file's current contents as a new snapshot — this is an append-only history (like `git commit`), not an overwrite. Charts and `get_latest`/`get_all_for_year` always resolve to the most recently recorded value per `(month, category)`, so re-running the sync after editing only one month is safe; unedited months are simply re-recorded with the same values. Because of this, `data/*.json` are kept trimmed to just the current month — old months already live in the database and don't need to be re-synced on every run.
@@ -45,18 +46,23 @@ Each sync run inserts the JSON file's current contents as a new snapshot — thi
 To wipe a table (e.g. before a clean re-sync):
 
 ```bash
-python3 -m wind_rose.scripts.clear                 # wipe both tables
-python3 -m wind_rose.scripts.clear year_goals       # wipe just one table
+make clear      # wipe both tables (asks for confirmation)
 ```
 
 ### Makefile shortcuts
 
 ```bash
-make sync       # python3 -m wind_rose.scripts.sync
-make plot       # render charts for both configs (year_goals + life_directions)
-make wind_rose  # sync, then plot
-make clear      # python3 -m wind_rose.scripts.clear (asks for confirmation)
-make weeks      # python3 week.py
+make sync_year        # Sync year goals into the database
+make sync_life        # Sync life directions into the database
+make sync             # Sync both datasets
+make plot_year        # Render year goals chart
+make plot_life        # Render life directions chart
+make plot             # Render both charts
+make year_goals       # Sync and render year goals
+make life_directions  # Sync and render life directions
+make wind_rose        # Sync and render both
+make clear            # Wipe both tables (asks for confirmation)
+make weeks            # Render the life-in-weeks grid
 ```
 
 ### Configuration
@@ -93,10 +99,10 @@ Chart appearance is configured via JSON files in `config/` (e.g. `config/year_go
 ### Usage
 
 ```bash
-python3 main.py                # interactive config selection
-python3 main.py life_directions
-python3 main.py year_goals
-python3 main.py year_goals |& tee logs/main.log
+make plot             # render both charts
+make plot_year        # render year goals chart
+make plot_life        # render life directions chart
+make wind_rose        # sync and render both
 ```
 
 `main.py` opens `wind_rose.db`, picks the repository matching the selected config (`year_goals` → `yearly_goals` table, `life_directions` → `life_directions` table), loads all rows for `config.year`, and saves charts to `output_dir`:
@@ -112,11 +118,14 @@ The current month and comparison month list are hardcoded in `main.py` — updat
 Renders a 100-year × 52-week grid, coloring past/current/future weeks and drawing a header with progress stats.
 
 ```bash
-python3 week.py                          # no week highlighted
-python3 week.py --week 1211              # dark theme (default)
-python3 week.py --week 1211 --theme light
-python3 week.py --week 1211 -t light -o my_weeks.png
-python3 week.py -t light |& tee logs/weeks.log
+make weeks                       # render the life-in-weeks grid (light theme)
+```
+
+Or directly:
+
+```bash
+python week.py -t light          # light theme
+python week.py -t dark           # dark theme (if supported)
 ```
 
 Options (`weeks/helpers.py:parse_arguments`):
