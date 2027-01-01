@@ -7,6 +7,8 @@ from wind_rose.config import ChartConfig, load_chart_config
 from wind_rose.db import BaseRepository
 from wind_rose.plots import Plotter
 
+logger = logging.getLogger(__name__)
+
 
 class LifeBalanceTracker:
     """Life balance tracker with yearly goal visualizations.
@@ -27,7 +29,7 @@ class LifeBalanceTracker:
 
         self.data: dict[str, dict[str, int]] = self.load_data()
 
-        self.plotter: Plotter = Plotter()
+        self.plotter: Plotter = Plotter(self.config)
 
     def load_data(self) -> dict[str, dict[str, int]]:
         """Load rating data from the database for the current year.
@@ -36,13 +38,7 @@ class LifeBalanceTracker:
             Mapping of month names to category-score pairs, in
             calendar order.
         """
-        try:
-            data = self.repository.get_all_for_year(self.year)
-            logging.info("Data loaded from database for year %s", self.year)
-            return data
-        except Exception as e:
-            logging.error("Error during loading from database: %s", e)
-            return {}
+        return self.repository.get_all_for_year(self.year)
 
     def get_available_months(self, year: int | None = None) -> list[str]:
         """Return a list of months with data for the given or current year.
@@ -55,11 +51,7 @@ class LifeBalanceTracker:
         """
         target_year = year if year is not None else self.year
 
-        try:
-            return self.repository.get_available_months(target_year)
-        except Exception as e:
-            logging.error("Error getting available months: %s", e)
-            return []
+        return self.repository.get_available_months(target_year)
 
     def plot_current_month(self, month_name: str) -> Figure | None:
         """Build a radar (polar) chart for a single month.
@@ -71,7 +63,7 @@ class LifeBalanceTracker:
             Matplotlib Figure or None if the month is not found.
         """
         if month_name not in self.data:
-            logging.warning("Data for %s is not found", month_name)
+            logger.warning("Data for %s is not found", month_name)
             return None
 
         return self.plotter.plot_radar(
@@ -92,14 +84,14 @@ class LifeBalanceTracker:
             Matplotlib Figure or None if any month is missing.
         """
         if not months_to_compare:
-            logging.warning("No months to compare")
+            logger.warning("No months to compare")
             return None
 
         missing_months: list[str] = [
             m for m in months_to_compare if m not in self.data
         ]
         if missing_months:
-            logging.warning("Data for months is not found: %s", missing_months)
+            logger.warning("Data for months is not found: %s", missing_months)
             return None
 
         months_data = {m: self.data[m] for m in months_to_compare}
@@ -114,7 +106,7 @@ class LifeBalanceTracker:
             Matplotlib Figure or None if no data is available.
         """
         if not self.data:
-            logging.warning("No data for plotting")
+            logger.warning("No data for plotting")
             return None
 
         return self.plotter.plot_summary(data=self.data, year=self.year)

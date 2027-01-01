@@ -32,15 +32,13 @@ def weeks_between(
 def parse_arguments() -> argparse.Namespace:
     """Parse command line arguments with flags."""
     parser = argparse.ArgumentParser(
-        description="Life weeks visualization - renders a 100×52 grid (years × weeks)",
+        description="Render a life calendar of 100 years × 52 weeks.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
             Examples:
-            python3 weeks.py --week 1211              # dark theme (default)
-            python3 weeks.py --week 1211 --theme light # light theme
-            python3 weeks.py --week 1211 --theme dark  # dark theme
-            python3 weeks.py --week 1211 -t light -o my_weeks.png
-            python3 weeks.py                          # no week highlighted
+            python week.py --week 1211 --theme light
+            python week.py --week 1211 --no-show -o my_weeks.png
+            python week.py  # calculate from the local reference date
         """,
     )
 
@@ -65,7 +63,21 @@ def parse_arguments() -> argparse.Namespace:
         "--output",
         type=str,
         default=None,
-        help="Output filename (default: images/weeks_{theme}.png)",
+        help="Output path (.png or .svg)",
+    )
+
+    parser.add_argument(
+        "--format",
+        choices=("png", "svg"),
+        help="Output format (default: inferred from the path, otherwise PNG)",
+    )
+
+    parser.add_argument(
+        "--scale",
+        type=int,
+        choices=(1, 2),
+        default=1,
+        help="PNG export at standard size (1) or double resolution (2)",
     )
 
     parser.add_argument(

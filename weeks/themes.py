@@ -25,9 +25,9 @@ DARK = Theme(
     future="#1c1c22",
     future_border="#2a2a36",
     current="#facc15",  # gold
-    label="#3d3d52",
+    label="#a3a3b8",
     title="#d4d4e8",
-    subtitle="#4a4a62",
+    subtitle="#b2b2c4",
     bar_done="#2563b0",
     bar_todo="#22222e",
 )
@@ -40,9 +40,9 @@ LIGHT = Theme(
     future="#dddbd5",
     future_border="#c8c5bc",
     current="#dc2626",  # red accent
-    label="#9a9888",
+    label="#575548",
     title="#1a1a2e",
-    subtitle="#7a7868",
+    subtitle="#575548",
     bar_done="#1d4ed8",
     bar_todo="#ccc9c0",
 )

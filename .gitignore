@@ -76,6 +76,7 @@ weeks/data.py
 /data
 /images
 /config
+weeks/data.py
 
 # sqlite
 *.db
@@ -83,3 +84,5 @@ wind_rose.db
 *.db-journal
 *.db-wal
 *.db-shm
+
+AGENTS.md

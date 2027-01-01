@@ -1,13 +1,11 @@
 from datetime import date
-from typing import Any, Generic, TypeVar, cast
+from typing import Any, cast
 
 from sqlalchemy import CursorResult, Engine, delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from wind_rose.constants import MONTH_TO_NUM
 from wind_rose.db.models import LifeDirection, RatingRecord, YearlyGoal
-
-ModelT = TypeVar("ModelT", bound=RatingRecord)
 
 
 def _to_dict(record: RatingRecord) -> dict[str, Any]:
@@ -23,7 +21,7 @@ def _to_dict(record: RatingRecord) -> dict[str, Any]:
     }
 
 
-class BaseRepository(Generic[ModelT]):
+class BaseRepository[ModelT: RatingRecord]:
     """Shared CRUD operations for a per-category, per-month rating table.
 
     Subclasses set the `model` class attribute to pick the table.
@@ -73,21 +71,27 @@ class BaseRepository(Generic[ModelT]):
         year = year if year is not None else date.today().year
         record_date = record_date if record_date is not None else date.today()
 
-        with self._session_factory() as session:
-            records = [
-                self.model(
-                    record_date=record_date,
-                    year=year,
-                    month=month,
-                    month_num=MONTH_TO_NUM[month],
-                    category=category,
-                    value=value,
-                )
-                for category, value in data.items()
-            ]
+        return self.save_snapshot({month: (record_date, data)}, year)
+
+    def save_snapshot(
+        self, months: dict[str, tuple[date, dict[str, int]]], year: int
+    ) -> int:
+        """Append a complete import in one transaction."""
+        records = [
+            self.model(
+                record_date=record_date,
+                year=year,
+                month=month,
+                month_num=MONTH_TO_NUM[month],
+                category=category,
+                value=value,
+            )
+            for month, (record_date, ratings) in months.items()
+            for category, value in ratings.items()
+        ]
+        with self._session_factory.begin() as session:
             session.add_all(records)
-            session.commit()
-            return len(records)
+        return len(records)
 
     def get_history(self, category: str) -> list[dict[str, Any]]:
         """Return all records for a category, most recent first."""
@@ -96,7 +100,9 @@ class BaseRepository(Generic[ModelT]):
                 select(self.model)
                 .where(self.model.category == category)
                 .order_by(
-                    self.model.record_date.desc(), self.model.created_at.desc()
+                    self.model.record_date.desc(),
+                    self.model.created_at.desc(),
+                    self.model.id.desc(),
                 )
             )
             rows = session.execute(stmt).scalars().all()
@@ -109,7 +115,9 @@ class BaseRepository(Generic[ModelT]):
                 select(self.model)
                 .where(self.model.category == category)
                 .order_by(
-                    self.model.record_date.desc(), self.model.created_at.desc()
+                    self.model.record_date.desc(),
+                    self.model.created_at.desc(),
+                    self.model.id.desc(),
                 )
                 .limit(1)
             )
@@ -130,21 +138,30 @@ class BaseRepository(Generic[ModelT]):
         calendar order. When multiple records exist for the same
         (month, category), the most recently recorded one wins.
         """
+        return self.get_all_for_years(year)[year]
+
+    def get_all_for_years(
+        self, *years: int
+    ) -> dict[int, dict[str, dict[str, int]]]:
+        """Read the latest monthly ratings for the requested years together."""
         with self._session_factory() as session:
             stmt = (
                 select(self.model)
-                .where(self.model.year == year)
+                .where(self.model.year.in_(years))
                 .order_by(
                     self.model.month_num,
                     self.model.record_date,
                     self.model.created_at,
+                    self.model.id,
                 )
             )
             rows = session.execute(stmt).scalars().all()
 
-        data: dict[str, dict[str, int]] = {}
+        data: dict[int, dict[str, dict[str, int]]] = {
+            year: {} for year in years
+        }
         for row in rows:
-            data.setdefault(row.month, {})[row.category] = row.value
+            data[row.year].setdefault(row.month, {})[row.category] = row.value
         return data
 
     def get_available_months(self, year: int) -> list[str]:

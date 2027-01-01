@@ -1,9 +1,9 @@
 """Clear rating tables.
 
 Usage:
-    python3 -m wind_rose.scripts.clear                 # both tables (asks to confirm each)
-    python3 -m wind_rose.scripts.clear year_goals       # one table
-    python3 -m wind_rose.scripts.clear --yes            # skip the confirmation prompt
+    python -m wind_rose.scripts.clear              # both tables
+    python -m wind_rose.scripts.clear year_goals   # one table
+    python -m wind_rose.scripts.clear --yes        # skip confirmation
 """
 
 import argparse

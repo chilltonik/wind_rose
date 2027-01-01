@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy import URL, Engine, create_engine, inspect, text
 
 from wind_rose.constants import MONTH_TO_NUM
 from wind_rose.db.models import Base
@@ -9,7 +9,7 @@ from wind_rose.params import DB_PATH
 
 def get_engine(db_path: str | Path = DB_PATH) -> Engine:
     """Create a SQLAlchemy engine for the wind_rose SQLite database."""
-    return create_engine(f"sqlite:///{db_path}")
+    return create_engine(URL.create("sqlite", database=str(db_path)))
 
 
 def init_db(engine: Engine) -> None:

@@ -1,16 +1,4 @@
-"""Sync the data/*.json rating files into the database.
-
-Ongoing workflow: edit data/year_goals.json or data/life_directions.json
-(add a new month, or correct an existing one), then run this script to
-append the current file contents as a new snapshot in the database. Each
-run inserts new rows for every month present in the file — records for a
-given (month, category) accumulate as history, and readers (get_latest,
-get_all_for_year) always resolve to the most recently recorded value.
-
-Usage:
-    python3 -m wind_rose.scripts.sync                 # both datasets
-    python3 -m wind_rose.scripts.sync life_directions  # one dataset
-"""
+"""Append a snapshot of the monthly ratings from a local JSON file."""
 
 import argparse
 import json
@@ -18,60 +6,80 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from wind_rose.config import load_chart_config
-from wind_rose.db import REPOSITORIES, get_engine, init_db
-from wind_rose.db.repository import BaseRepository
-from wind_rose.helpers import get_last_day_of_month
-
-DATASETS: dict[str, tuple[str, str]] = {
-    "year_goals": ("data/year_goals.json", "config/year_goals.json"),
-    "life_directions": (
-        "data/life_directions.json",
-        "config/life_directions.json",
-    ),
-}
+from wind_rose.categories import FIRST_NEW_CATEGORY_YEAR, YEAR_GOAL_CATEGORIES
+from wind_rose.config import DATASETS, load_dataset_config
+from wind_rose.constants import MONTH_TO_NUM
+from wind_rose.db import REPOSITORIES, BaseRepository, get_engine, init_db
+from wind_rose.helpers import get_last_day_of_month, parse_year
+from wind_rose.params import DB_PATH
 
 
-def sync_dataset(name: str, repository: BaseRepository[Any]) -> None:
-    data_path, config_path = DATASETS[name]
-    config = load_chart_config(config_path)
-    year = config.year
+def sync_dataset(
+    name: str, repository: BaseRepository[Any], year: int | None = None
+) -> None:
+    config = load_dataset_config(name)
+    year = year if year is not None else config.year
+    legacy_path = Path("data") / f"{name}.json"
+    path = legacy_path
+    uses_new_categories = (
+        name == "year_goals" and year >= FIRST_NEW_CATEGORY_YEAR
+    )
+    if name == "year_goals":
+        year_path = Path("data") / str(year) / "year_goals.json"
+        if year != FIRST_NEW_CATEGORY_YEAR - 1 or year_path.exists():
+            path = year_path
 
-    with open(Path(data_path), "r", encoding="utf-8") as f:
-        data: dict[str, dict[str, int]] = json.load(f)
+    with path.open(encoding="utf-8") as file:
+        data = json.load(file)
+    if not isinstance(data, dict) or not data:
+        raise ValueError(f"{path}: expected an object with monthly ratings")
+
+    if uses_new_categories and config.measure != 10:
+        raise ValueError("Year goals for 2027 onward use a 0–10 scale")
 
     today = date.today()
-    for month, categories in data.items():
+    months: dict[str, tuple[date, dict[str, int]]] = {}
+    for month, ratings in data.items():
+        if month not in MONTH_TO_NUM or not isinstance(ratings, dict):
+            raise ValueError(f"{path}: invalid month or ratings for {month!r}")
+        for category, value in ratings.items():
+            if type(value) is not int:
+                raise ValueError(
+                    f"{path}: {month}/{category} must be an integer"
+                )
+            if uses_new_categories:
+                if category not in YEAR_GOAL_CATEGORIES:
+                    raise ValueError(f"{path}: unknown category {category!r}")
+                if not 0 <= value <= 10:
+                    raise ValueError(
+                        f"{path}: {month}/{category} must be 0–10"
+                    )
         record_date = min(get_last_day_of_month(year, month), today)
-        count = repository.save_month(
-            categories, month, year=year, record_date=record_date
-        )
-        print(f"{name}/{month}: {count} records, record_date = {record_date}")
+        months[month] = (record_date, ratings)
+
+    count = repository.save_snapshot(months, year)
+    print(f"{name} {year}: appended {count} ratings from {path}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Sync data/*.json rating files into the database"
-    )
-    parser.add_argument(
-        "dataset",
-        nargs="?",
-        choices=list(DATASETS),
-        help="Dataset to sync (default: all)",
-    )
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dataset", nargs="?", choices=DATASETS)
+    parser.add_argument("--year", type=parse_year, help="Year for year_goals")
+    parser.add_argument("--db", type=Path, default=DB_PATH)
     args = parser.parse_args()
+    if args.year is not None and args.dataset == "life_directions":
+        parser.error("set the life_directions year in its configuration")
 
-    names = [args.dataset] if args.dataset else list(DATASETS)
-
-    engine = get_engine()
-    init_db(engine)
-
-    for name in names:
-        repository = REPOSITORIES[name](engine)
-        sync_dataset(name, repository)
-        repository.close()
-
-    print("Sync completed!")
+    engine = get_engine(args.db)
+    try:
+        init_db(engine)
+        for name in (args.dataset,) if args.dataset else DATASETS:
+            year = args.year if name == "year_goals" else None
+            sync_dataset(name, REPOSITORIES[name](engine), year)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":

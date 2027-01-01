@@ -4,6 +4,9 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
+DATASETS = ("year_goals", "life_directions")
+logger = logging.getLogger(__name__)
+
 
 class FontSizes(BaseModel):
     """Font size settings used across all chart types."""
@@ -32,7 +35,7 @@ class ChartConfig(BaseModel):
         description="Title displayed on the radar chart",
     )
     measure: int = Field(
-        default=10, description="Maximum score on the rating scale"
+        default=10, gt=0, description="Maximum score on the rating scale"
     )
     year: int = Field(default=2026, description="Data year")
     data_path: str = Field(
@@ -50,11 +53,11 @@ class ChartConfig(BaseModel):
 
 
 def load_chart_config(
-    config_path: str = "config/chart_config.json",
+    config_path: str | Path = "config/chart_config.json",
 ) -> ChartConfig:
     """Load chart configuration from a JSON file.
 
-    Falls back to default values if the file is missing or invalid.
+    Falls back to default values if the file is missing.
 
     Args:
         config_path: Path to the JSON configuration file.
@@ -64,10 +67,17 @@ def load_chart_config(
     """
     path: Path = Path(config_path)
     if path.exists():
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             raw: dict[str, object] = json.load(f)
         config = ChartConfig.model_validate(raw)
-        logging.info("Chart config loaded from %s", config_path)
+        logger.info("Chart config loaded from %s", config_path)
         return config
-    logging.warning("Config not found at %s, using defaults", config_path)
+    logger.warning("Config not found at %s, using defaults", config_path)
     return ChartConfig()
+
+
+def load_dataset_config(dataset: str) -> ChartConfig:
+    config = load_chart_config(Path("config") / f"{dataset}.json")
+    if "output_dir" not in config.model_fields_set:
+        config.output_dir = str(Path("images") / dataset)
+    return config

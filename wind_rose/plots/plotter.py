@@ -1,36 +1,18 @@
-from dataclasses import dataclass, field
+from math import isnan, nan
+from statistics import mean
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.figure import Figure
 
-
-@dataclass
-class FontSizes:
-    """Font sizes configuration for charts."""
-
-    title: int = 20
-    subtitle: int = 16
-    axis_label: int = 14
-    tick_label: int = 12
-    bar_value: int = 10
-    stats_text: int = 12
-    legend: int = 12
-
-
-@dataclass
-class ChartConfig:
-    """Chart configuration."""
-
-    diagram_name: str = "Progress"
-    measure: int = 10
-    font_sizes: FontSizes = field(default_factory=FontSizes)
+from wind_rose.config import ChartConfig, FontSizes
 
 
 class Plotter:
     """Class for creating various visualizations of monthly metrics."""
 
-    def __init__(self, config: ChartConfig | None = None):
+    def __init__(self, config: ChartConfig | None = None) -> None:
         """
         Initialize Plotter with configuration.
 
@@ -57,17 +39,27 @@ class Plotter:
         months_to_compare: list[str] = list(months_data.keys())
 
         fig, ax = plt.subplots(figsize=(14, 8))
-        colors = plt.cm.Set2(np.linspace(0, 1, len(months_to_compare)))
+        colors = mpl.colormaps["Set2"](
+            np.linspace(0, 1, len(months_to_compare))
+        )
 
-        first_month: str = months_to_compare[0]
-        categories: list[str] = list(months_data[first_month].keys())
+        categories = list(
+            dict.fromkeys(
+                category
+                for ratings in months_data.values()
+                for category in ratings
+            )
+        )
 
         group_width: float = 0.8
         bar_width: float = group_width / len(months_to_compare)
         x = np.arange(len(categories))
 
         for idx, month in enumerate(months_to_compare):
-            values: list[int] = list(months_data[month].values())
+            values = [
+                months_data[month].get(category, nan)
+                for category in categories
+            ]
 
             offset: float = (
                 idx - len(months_to_compare) / 2
@@ -84,6 +76,8 @@ class Plotter:
             )
 
             for bar, value in zip(bars, values):
+                if isnan(value):
+                    continue
                 height = bar.get_height()
                 stagger = 0.1 if idx % 2 == 0 else 0.5
                 ax.text(
@@ -162,7 +156,7 @@ class Plotter:
 
         # Add value labels next to each point
         for angle, value in zip(angles[:-1], values):
-            # Calculate offset for label positioning (slightly outside the point)
+            # Position the label slightly outside the data point.
             offset = measure * 0.1
             label_radius = value + offset
 
@@ -174,12 +168,12 @@ class Plotter:
                 ha="center",
                 va="center",
                 fontsize=fs.tick_label - 2,
-                bbox=dict(
-                    boxstyle="round,pad=0.3",
-                    facecolor="white",
-                    edgecolor="#2E86AB",
-                    alpha=0.9,
-                ),
+                bbox={
+                    "boxstyle": "round,pad=0.3",
+                    "facecolor": "white",
+                    "edgecolor": "#2E86AB",
+                    "alpha": 0.9,
+                },
             )
 
         target_circle = np.linspace(0, 2 * np.pi, 100)
@@ -197,7 +191,7 @@ class Plotter:
         ax.set_ylim(0, measure + 1)
         ax.grid(True, alpha=0.3)
 
-        avg_value: np.floating = np.mean(values)
+        avg_value = mean(values)
         completion: float = sum(values) / (len(values) * measure) * 100
 
         stats_text: str = f"Mean: {avg_value:.1f}/{measure}\n"
@@ -212,7 +206,11 @@ class Plotter:
             ha="center",
             va="center",
             fontsize=fs.stats_text,
-            bbox=dict(boxstyle="round,pad=0.5", facecolor="white", alpha=0.9),
+            bbox={
+                "boxstyle": "round,pad=0.5",
+                "facecolor": "white",
+                "alpha": 0.9,
+            },
         )
 
         title: str = f"{self.config.diagram_name}\n{month_name}"
@@ -239,15 +237,15 @@ class Plotter:
         fs: FontSizes = self.config.font_sizes
         measure: int = self.config.measure
         months: list[str] = list(data.keys())
-        categories: list[str] = list(data[months[0]].keys())
-
-        data_rows: list[list[int]] = []
-        for month in months:
-            month_data: dict[str, int] = data[month]
-            values: list[int] = [month_data.get(cat, 0) for cat in categories]
-            data_rows.append(values)
-
-        data_matrix = np.array(data_rows)
+        categories = list(
+            dict.fromkeys(
+                category for ratings in data.values() for category in ratings
+            )
+        )
+        data_matrix = np.array([
+            [data[month].get(category, nan) for category in categories]
+            for month in months
+        ])
 
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(16, 12))
 
@@ -266,6 +264,8 @@ class Plotter:
         for i in range(len(months)):
             for j in range(len(categories)):
                 value = data_matrix[i, j]
+                if isnan(value):
+                    continue
                 color: str = "white" if value > 6 else "black"
                 ax1.text(
                     i,
@@ -279,9 +279,9 @@ class Plotter:
 
         plt.colorbar(im, ax=ax1, label="Values")
 
-        monthly_means = np.mean(data_matrix, axis=1)
-        monthly_max = np.max(data_matrix, axis=1)
-        monthly_min = np.min(data_matrix, axis=1)
+        monthly_means = np.nanmean(data_matrix, axis=1)
+        monthly_max = np.nanmax(data_matrix, axis=1)
+        monthly_min = np.nanmin(data_matrix, axis=1)
 
         ax2.plot(
             months,
@@ -308,24 +308,3 @@ class Plotter:
 
         plt.tight_layout()
         return fig
-
-    def save_figure(self, fig: Figure, filename: str, dpi: int = 300) -> None:
-        """
-        Save figure to file.
-
-        Args:
-            fig: Matplotlib Figure to save
-            filename: Output filename
-            dpi: Resolution in dots per inch
-        """
-        fig.savefig(filename, dpi=dpi, bbox_inches="tight")
-        print(f"✅ Saved → {filename}")
-
-    def show(self, fig: Figure) -> None:
-        """
-        Display the figure.
-
-        Args:
-            fig: Matplotlib Figure to display
-        """
-        plt.show()

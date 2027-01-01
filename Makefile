@@ -1,45 +1,73 @@
-PYTHON := python3
-ifeq ($(OS),Windows_NT)
-	PYTHON := python
-endif
+UV ?= uv
+WEEKS_FORMAT ?= png
+WEEKS_SCALE ?= 1
+# Let uv use the project environment even when another venv is active.
+unexport VIRTUAL_ENV
 
-.PHONY: sync sync_year sync_life plot plot_year plot_life wind_rose clear weeks
+RUN = $(UV) run --locked
+SOURCES = main.py week.py wind_rose weeks tests
+YEAR_FLAG = $(if $(YEAR),--year "$(YEAR)")
+DB_FLAG = $(if $(DB),--db "$(DB)")
 
-# Sync year goals into the database
+.PHONY: install uninstall check test lint type-check format format-check sync sync_year sync_life
+.PHONY: plot plot_year plot_life compare year_goals life_directions wind_rose clear weeks
+
+install:
+	$(UV) sync --locked
+
+uninstall:
+	$(UV) run --no-project --isolated --no-python-downloads python "$(dir $(lastword $(MAKEFILE_LIST)))wind_rose/scripts/uninstall.py"
+
+check: lint format-check type-check test
+
+test:
+	$(RUN) python -m pytest
+
+lint:
+	$(RUN) ruff check $(SOURCES)
+
+type-check:
+	$(RUN) mypy $(SOURCES)
+
+format:
+	$(RUN) ruff format $(SOURCES)
+
+format-check:
+	$(RUN) ruff format --check $(SOURCES)
+
 sync_year:
-	$(PYTHON) -m wind_rose.scripts.sync year_goals
+	$(RUN) python -m wind_rose.scripts.sync year_goals $(YEAR_FLAG) $(DB_FLAG)
 
-# Sync life directions into the database
 sync_life:
-	$(PYTHON) -m wind_rose.scripts.sync life_directions
+	$(RUN) python -m wind_rose.scripts.sync life_directions $(DB_FLAG)
 
-# Sync both datasets
-sync: sync_year sync_life
+sync:
+	$(RUN) python -m wind_rose.scripts.sync $(YEAR_FLAG) $(DB_FLAG)
 
-# Render year goals chart
 plot_year:
-	$(PYTHON) main.py year_goals
+	$(RUN) python main.py year_goals $(YEAR_FLAG) $(DB_FLAG)
 
-# Render life directions chart
 plot_life:
-	$(PYTHON) main.py life_directions
+	$(RUN) python main.py life_directions $(DB_FLAG)
 
-# Render both charts
-plot: plot_year plot_life
+plot:
+	$(MAKE) plot_year
+	$(MAKE) plot_life
 
-# Sync and render year goals
-year_goals: sync_year plot_year
+compare:
+	$(RUN) python -m wind_rose.scripts.compare --from "$(FROM)" --to "$(TO)" $(DB_FLAG)
 
-# Sync and render life directions
-life_directions: sync_life plot_life
+year_goals: sync_year
+	$(MAKE) plot_year
 
-# Sync and render both
-wind_rose: sync plot
+life_directions: sync_life
+	$(MAKE) plot_life
 
-# Wipe both tables (asks for confirmation)
+wind_rose: sync
+	$(MAKE) plot
+
 clear:
-	python -m wind_rose.scripts.clear
+	$(RUN) python -m wind_rose.scripts.clear
 
-# Render the life-in-weeks grid
 weeks:
-	python week.py -t light
+	$(RUN) python week.py -t light --format "$(WEEKS_FORMAT)" --scale "$(WEEKS_SCALE)"

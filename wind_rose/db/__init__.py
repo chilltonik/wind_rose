@@ -8,14 +8,14 @@ from wind_rose.db.repository import (
 )
 
 __all__: list[str] = [
+    "REPOSITORIES",
     "Base",
+    "BaseRepository",
+    "LifeDirection",
+    "LifeDirectionsRepository",
     "RatingRecord",
     "YearlyGoal",
-    "LifeDirection",
+    "YearlyGoalsRepository",
     "get_engine",
     "init_db",
-    "BaseRepository",
-    "YearlyGoalsRepository",
-    "LifeDirectionsRepository",
-    "REPOSITORIES",
 ]

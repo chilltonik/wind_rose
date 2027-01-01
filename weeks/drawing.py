@@ -1,5 +1,5 @@
 import matplotlib.patches as mpatches
-import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
 
 from weeks.config import WEEKS_PER_ROW, YEARS
 from weeks.helpers import hex_to_rgb, lerp
@@ -7,8 +7,14 @@ from weeks.themes import Theme
 
 
 def draw_grid(
-    ax: plt.Axes, theme: Theme, current_week: int | None, total_weeks: int
+    ax: Axes, theme: Theme, current_week: int | None, scale: float
 ) -> None:
+    ax.set_facecolor(theme.panel)
+    ax.set_xlim(0, WEEKS_PER_ROW)
+    ax.set_ylim(0, YEARS)
+    ax.set_aspect("equal")
+    ax.axis("off")
+
     past_rgb = hex_to_rgb(theme.past_a)
     maturity_rgb = hex_to_rgb(theme.past_b)
     future_rgb = hex_to_rgb(theme.future)
@@ -21,32 +27,39 @@ def draw_grid(
 
     for year_idx in range(YEARS):
         row = YEARS - 1 - year_idx
+        if year_idx and year_idx % 10 == 0:
+            ax.axhline(
+                row + 1,
+                color=theme.label,
+                linewidth=(0.85 if year_idx == YEARS // 2 else 0.4) * scale,
+                alpha=0.65,
+                zorder=1,
+            )
+
         for week_idx in range(WEEKS_PER_ROW):
             absolute = year_idx * WEEKS_PER_ROW + week_idx
             cx = week_idx + 0.5
             cy = row + 0.5
 
             is_current = current_week is not None and absolute == current_week
-            is_past = current_week is not None and absolute < current_week
-
             if is_current:
                 size = cell_fill * 1.18
                 color = current_rgb
                 alpha = 1.0
-                lw = 0
+                lw = 0.0
                 ec = None
-            elif is_past:
-                t = absolute / max(current_week, 1)  # type: ignore
+            elif current_week is not None and absolute < current_week:
+                t = absolute / max(current_week, 1)
                 color = lerp(past_rgb, maturity_rgb, t)
                 alpha = 0.45 + 0.55 * (t**0.35)
                 size = cell_fill
-                lw = 0
+                lw = 0.0
                 ec = None
             else:
                 color = future_rgb
                 alpha = 1.0
                 size = future_fill
-                lw = 0.4  # type: ignore
+                lw = 0.4
                 ec = future_border_rgb
 
             rect = mpatches.FancyBboxPatch(
@@ -54,7 +67,7 @@ def draw_grid(
                 size,
                 size,
                 boxstyle=f"round,pad={radius}",
-                linewidth=lw,
+                linewidth=lw * scale,
                 edgecolor=ec,
                 facecolor=color,
                 alpha=alpha,
@@ -62,157 +75,100 @@ def draw_grid(
             )
             ax.add_patch(rect)
 
-            # decade marker: thin horizontal line above row 10, 20, ...
-            if week_idx == 0 and year_idx > 0 and year_idx % 10 == 0:
-                ax.plot(
-                    [0, WEEKS_PER_ROW],
-                    [row + 1, row + 1],
-                    color=hex_to_rgb(theme.subtitle),
-                    linewidth=0.4,
-                    alpha=0.4,
-                    zorder=1,
-                )
+    _draw_labels(ax, theme, scale)
 
 
-def draw_labels(ax: plt.Axes, theme: Theme) -> None:
-    lc = theme.label
-    for year_idx in range(YEARS):
-        row = YEARS - 1 - year_idx
-        if year_idx % 5 == 0:
-            label = str(year_idx) if year_idx > 0 else "0"
-            ax.text(
-                -0.45,
-                row + 0.5,
-                label,
-                ha="right",
-                va="center",
-                fontsize=5,
-                color=lc,
-                fontfamily="monospace",
-            )
-            # right side: every 10
-            if year_idx % 10 == 0:
-                ax.text(
-                    WEEKS_PER_ROW + 0.45,
-                    row + 0.5,
-                    str(year_idx),
-                    ha="left",
-                    va="center",
-                    fontsize=5,
-                    color=lc,
-                    fontfamily="monospace",
-                )
-
-    for w in range(0, WEEKS_PER_ROW, 4):
+def _draw_labels(ax: Axes, theme: Theme, scale: float) -> None:
+    for year in (1, *range(5, YEARS + 1, 5)):
+        # Label the first row below the divider instead of the last above it.
+        if year == YEARS // 2:
+            year += 1
         ax.text(
-            w + 0.5,
             -0.55,
-            str(w + 1),
+            YEARS - year + 0.5,
+            str(year),
+            ha="right",
+            va="center",
+            fontsize=7.5 * scale,
+            color=theme.label,
+        )
+
+    for week in (1, *range(8, WEEKS_PER_ROW, 8), WEEKS_PER_ROW):
+        ax.text(
+            week - 0.5,
+            -0.7,
+            str(week),
             ha="center",
             va="top",
-            fontsize=4.5,
-            color=lc,
-            fontfamily="monospace",
+            fontsize=7.5 * scale,
+            color=theme.label,
         )
 
 
 def draw_header(
-    fig: plt.Figure,
+    ax: Axes,
     theme: Theme,
     current_week: int | None,
     total_weeks: int,
-    fig_h_pts: float,
+    scale: float,
 ) -> None:
-    # use display points from top so positions don't shift with fig height
-    def _y(pts_from_top: float) -> float:
-        return 1.0 - pts_from_top / fig_h_pts
-
-    fig.text(
+    ax.text(
         0.5,
-        _y(10),
-        "100  YEARS  IN  WEEKS",
+        0.982,
+        f"{YEARS} years in weeks",
         ha="center",
         va="top",
-        fontsize=10,
+        fontsize=14 * scale,
         color=theme.title,
-        fontfamily="monospace",
         fontweight="bold",
-        transform=fig.transFigure,
+        transform=ax.transAxes,
     )
 
     if current_week is None:
-        fig.text(
+        ax.text(
             0.5,
-            _y(35),
-            f"{total_weeks} weeks  ·  {YEARS} years",
+            0.918,
+            f"{total_weeks:,} weeks",
             ha="center",
             va="top",
-            fontsize=6,
+            fontsize=10 * scale,
             color=theme.subtitle,
-            fontfamily="monospace",
-            transform=fig.transFigure,
+            transform=ax.transAxes,
         )
         return
 
     weeks_done = current_week + 1
-    weeks_left = total_weeks - weeks_done
-    pct = weeks_done / total_weeks * 100
-    year_num = weeks_done // WEEKS_PER_ROW + 1
-    week_in_year = weeks_done % WEEKS_PER_ROW or WEEKS_PER_ROW
+    weeks_left = max(0, total_weeks - weeks_done)
+    progress = min(1.0, weeks_done / total_weeks)
+    year_index, week_index = divmod(current_week, WEEKS_PER_ROW)
 
-    fig.text(
+    ax.text(
         0.5,
-        _y(35),
-        f"week  {weeks_done}  /  {total_weeks}",
+        0.939,
+        f"Week {weeks_done:,} of {total_weeks:,}  ·  {progress:.1%}\n"
+        f"Year {year_index + 1}, week {week_index + 1}  ·  "
+        f"{weeks_left:,} weeks left",
         ha="center",
         va="top",
-        fontsize=8,
+        fontsize=9 * scale,
         color=theme.subtitle,
-        fontfamily="monospace",
-        fontweight="bold",
-        transform=fig.transFigure,
-    )
-    fig.text(
-        0.5,
-        _y(57),
-        f"year {year_num} week {week_in_year} left {weeks_left} weeks",
-        ha="center",
-        va="top",
-        fontsize=5.5,
-        color=theme.subtitle,
-        fontfamily="monospace",
-        transform=fig.transFigure,
+        linespacing=1.45,
+        transform=ax.transAxes,
     )
 
-    # progress bar — drawn at fixed offset from top
-    bar_y = _y(74)
-    bar_w = 50
-    filled = round(pct / 100 * bar_w)
-    done_c = hex_to_rgb(theme.bar_done)
-    todo_c = hex_to_rgb(theme.bar_todo)
-    step = 0.006
-    x0 = 0.5 - bar_w * step / 2
-    for i in range(bar_w):
-        color = done_c if i < filled else todo_c
-        fig.text(
-            x0 + i * step,
-            bar_y,
-            "█",
-            ha="left",
-            va="top",
-            fontsize=4.8,
-            color=color,
-            fontfamily="monospace",
-            transform=fig.transFigure,
+    bar_left, bar_bottom = 0.14, 0.865
+    bar_width, bar_height = 0.72, 0.008
+    for width, color in (
+        (bar_width, theme.bar_todo),
+        (bar_width * progress, theme.bar_done),
+    ):
+        ax.add_artist(
+            mpatches.Rectangle(
+                (bar_left, bar_bottom),
+                width,
+                bar_height,
+                facecolor=color,
+                linewidth=0,
+                transform=ax.transAxes,
+            )
         )
-    fig.text(
-        x0 + bar_w * step + 0.005,
-        bar_y,
-        f"{pct:.1f}%",
-        ha="left",
-        va="top",
-        fontsize=4.5,
-        color=theme.subtitle,
-        fontfamily="monospace",
-        transform=fig.transFigure,
-    )

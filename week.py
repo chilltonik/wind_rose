@@ -1,10 +1,18 @@
 import logging
+from importlib import import_module
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 
-from weeks.config import THEMES, WEEKS_PER_ROW, YEARS, pct_format
-from weeks.data import target
-from weeks.drawing import draw_grid, draw_header, draw_labels
+from weeks.config import (
+    LAYOUT_SIZE,
+    PNG_DPI,
+    PNG_SIZE,
+    THEMES,
+    WEEKS_PER_ROW,
+    YEARS,
+)
+from weeks.drawing import draw_grid, draw_header
 from weeks.helpers import parse_arguments, weeks_between
 
 
@@ -17,65 +25,78 @@ def main() -> None:
         current_week = max(0, args.week - 1)
     else:
         # Use real current week if not specified
+        try:
+            target = import_module("weeks.data").target
+        except ModuleNotFoundError as error:
+            if error.name != "weeks.data":
+                raise
+            raise SystemExit(
+                "Set target in weeks/data.py or pass --week."
+            ) from error
         current_week = weeks_between(target)
 
     theme = THEMES[args.theme]
     total_weeks = YEARS * WEEKS_PER_ROW
 
-    # Set up figure dimensions
+    width, height = PNG_SIZE
+    fig_w, fig_h = width / PNG_DPI, height / PNG_DPI
+    layout_w, layout_h = LAYOUT_SIZE
+    layout_scale = min(width / layout_w, height / layout_h)
+    x_scale = layout_scale / width
+    y_scale = layout_scale / height
+    layout_left = (1 - layout_w * x_scale) / 2
+    layout_bottom = (1 - layout_h * y_scale) / 2
 
-    fig_w = (
-        WEEKS_PER_ROW * pct_format["cell"]
-        + pct_format["pad_left"]
-        + pct_format["pad_right"]
-    ) / 72
-    fig_h = (
-        YEARS * pct_format["cell"]
-        + pct_format["pad_top"]
-        + pct_format["pad_bottom"]
-    ) / 72
+    left_margin = 25
+    right_margin = 9
+    bottom_margin = 22
+    grid_w = layout_w - left_margin - right_margin
+    grid_h = grid_w * YEARS / WEEKS_PER_ROW
 
-    fig = plt.figure(figsize=(fig_w, fig_h), dpi=144, facecolor=theme.bg)
+    fig = plt.figure(figsize=(fig_w, fig_h), dpi=PNG_DPI, facecolor=theme.bg)
 
-    ax = fig.add_axes([
-        pct_format["pad_left"] / (fig_w * 72),
-        pct_format["pad_bottom"] / (fig_h * 72),
-        WEEKS_PER_ROW * pct_format["cell"] / (fig_w * 72),
-        YEARS * pct_format["cell"] / (fig_h * 72),
-    ])
-    ax.set_facecolor(theme.panel)
-    ax.set_xlim(0, WEEKS_PER_ROW)
-    ax.set_ylim(0, YEARS)
-    ax.set_aspect("equal")
-    ax.axis("off")
+    header = fig.add_axes((
+        layout_left,
+        layout_bottom,
+        layout_w * x_scale,
+        layout_h * y_scale,
+    ))
+    header.axis("off")
+    draw_header(header, theme, current_week, total_weeks, layout_scale)
 
-    fig_h_pts = fig_h * 72
-    draw_grid(ax, theme, current_week, total_weeks)
-    draw_labels(ax, theme)
-    draw_header(fig, theme, current_week, total_weeks, fig_h_pts)
+    ax = fig.add_axes((
+        layout_left + left_margin * x_scale,
+        layout_bottom + bottom_margin * y_scale,
+        grid_w * x_scale,
+        grid_h * y_scale,
+    ))
+    draw_grid(ax, theme, current_week, layout_scale)
 
-    # Determine output filename
-    if args.output:
-        out = args.output
-        # Ensure .png extension
-        if not out.endswith(".png"):
-            out += ".png"
-    else:
-        out = f"images/weeks_{args.theme}.png"
+    requested_path = Path(args.output) if args.output else None
+    inferred_svg = requested_path and requested_path.suffix.lower() == ".svg"
+    export_format = args.format or ("svg" if inferred_svg else "png")
+    scale = args.scale if export_format == "png" else 1
+    suffix = "_2x" if scale == 2 else ""
+    extension = f".{export_format}"
+    out = requested_path or Path(
+        f"images/weeks_{args.theme}{suffix}{extension}"
+    )
+    if out.suffix.lower() != extension:
+        out = out.with_name(out.name + extension)
+    out.parent.mkdir(parents=True, exist_ok=True)
 
     # Save figure
-    plt.savefig(out, dpi=144, bbox_inches="tight", facecolor=theme.bg)
-    logging.info(f"Saved → {out}")
+    with plt.rc_context({"savefig.bbox": None}):
+        fig.savefig(
+            out, format=export_format, dpi=PNG_DPI * scale, facecolor=theme.bg
+        )
+    logging.getLogger(__name__).info("Saved %s", out)
 
     # Show if not disabled
     if not args.no_show:
         plt.show()
+    plt.close(fig)
 
 
-# Usage examples:
-# python3 weeks.py -w 1211 -t light
-# python3 weeks.py --week 1211 --theme dark --output my_weeks.png
-# python3 weeks.py --help
-# python3 weeks.py -t light |& tee logs/weeks.log
 if __name__ == "__main__":
     main()

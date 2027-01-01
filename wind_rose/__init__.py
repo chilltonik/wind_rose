@@ -11,14 +11,14 @@ from wind_rose.plots import Plotter
 from wind_rose.tracker import LifeBalanceTracker
 
 __all__: list[str] = [
+    "REPOSITORIES",
+    "BaseRepository",
     "ChartConfig",
     "LifeBalanceTracker",
-    "load_chart_config",
+    "LifeDirectionsRepository",
     "Plotter",
+    "YearlyGoalsRepository",
     "get_engine",
     "init_db",
-    "BaseRepository",
-    "YearlyGoalsRepository",
-    "LifeDirectionsRepository",
-    "REPOSITORIES",
+    "load_chart_config",
 ]
